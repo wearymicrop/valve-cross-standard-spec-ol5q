@@ -1,0 +1,22 @@
+{
+  "degraded_cases": [
+    {
+      "id": "deg-multibyte-emoji",
+      "raw_query": "🔧 ＂ＤＮ５０＂ 突面\u0301 闸阀 1.6MPa",
+      "operating_temp_c": 120.0,
+      "operating_pressure_mpa": 1.2
+    },
+    {
+      "id": "deg-overpressure",
+      "raw_query": "DN80 闸阀 PN16 WCB",
+      "operating_temp_c": 350.0,
+      "operating_pressure_mpa": 2.4
+    },
+    {
+      "id": "deg-ood-garbage",
+      "raw_query": "UNKNOWN_NOISE_XYZ ### 99999",
+      "operating_temp_c": 100.0,
+      "operating_pressure_mpa": 1.0
+    }
+  ]
+}

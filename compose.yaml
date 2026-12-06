@@ -1,0 +1,13 @@
+services:
+  valve-spec-query:
+    build: .
+    ports:
+      - "${PORT:-18401}:8000"
+    environment:
+      PYTHONPATH: /app/src
+      VALVE_DATA_DIR: /tmp/valve_spec_data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz').read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

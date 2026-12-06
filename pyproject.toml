@@ -1,0 +1,13 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "valve_spec_query"
+version = "0.1.0"
+description = "Industrial valve bore/flange rating query rewriting and pressure lexicon rollout engine"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+valve-spec-query = "valve_spec_query.cli:main"

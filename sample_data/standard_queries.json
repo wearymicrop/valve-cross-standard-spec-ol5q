@@ -1,0 +1,22 @@
+{
+  "queries": [
+    {
+      "id": "q-normal-01",
+      "raw_query": "＂ＤＮ５０＂ 闸阀 Class150 突面 WCB",
+      "operating_temp_c": 180.0,
+      "operating_pressure_mpa": 1.25
+    },
+    {
+      "id": "q-normal-02",
+      "raw_query": "2\" 球阀 PN40 RF CF8M",
+      "operating_temp_c": 220.0,
+      "operating_pressure_mpa": 2.9
+    },
+    {
+      "id": "q-normal-03",
+      "raw_query": "NPS4 截止阀 Class300 突面法兰 A105",
+      "operating_temp_c": 260.0,
+      "operating_pressure_mpa": 3.5
+    }
+  ]
+}

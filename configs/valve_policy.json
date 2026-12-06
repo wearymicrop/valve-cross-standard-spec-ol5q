@@ -1,0 +1,15 @@
+{
+  "code_version": "valve_spec_query-0.1.0",
+  "beam_width": 6,
+  "max_rewrite_depth": 4,
+  "length_penalty_alpha": 0.65,
+  "ngram_block_size": 2,
+  "calibration_temperature": 1.35,
+  "ood_energy_threshold": -2.2,
+  "min_confidence_threshold": 0.42,
+  "safety_margin_min_ratio": 1.0,
+  "default_operating_temp_c": 120.0,
+  "default_operating_pressure_mpa": 1.6,
+  "allow_cross_standard_downgrade": false,
+  "standard_priority": ["GB/T", "HG/T", "ASME", "API", "DIN"]
+}

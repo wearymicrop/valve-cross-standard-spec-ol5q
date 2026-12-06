@@ -1,0 +1,18 @@
+{
+  "edition_id": "ed-gb-asme-2026.2",
+  "namespace": "valve_pressure_core",
+  "version_num": 2,
+  "effective_from": "2027-01-01T00:00:00Z",
+  "effective_to": "2028-01-01T00:00:00Z",
+  "ratings": [
+    {"standard_code": "ASME", "pressure_class": "Class150", "material_grade": "MAT_WCB", "temp_c": 20.0, "max_mpa": 1.90},
+    {"standard_code": "ASME", "pressure_class": "Class150", "material_grade": "MAT_WCB", "temp_c": 200.0, "max_mpa": 1.38},
+    {"standard_code": "ASME", "pressure_class": "PN20", "material_grade": "MAT_WCB", "temp_c": 200.0, "max_mpa": 1.38},
+    {"standard_code": "GB/T", "pressure_class": "PN16", "material_grade": "MAT_WCB", "temp_c": 200.0, "max_mpa": 1.35}
+  ],
+  "aliases": [
+    {"src_term": "2\"", "dst_term": "DN50", "category": "DIAMETER", "standard_system": "GB/T", "weight": 1.0},
+    {"src_term": "Class150", "dst_term": "PN20", "category": "PRESSURE", "standard_system": "ASME", "weight": 0.96},
+    {"src_term": "突面", "dst_term": "FLANGE_RF", "category": "FLANGE", "standard_system": "HG/T", "weight": 1.0}
+  ]
+}
