@@ -20,11 +20,16 @@ ALLOWED_SLOT_TRANSITIONS: dict[str, tuple[str, ...]] = {
 
 @dataclass(frozen=True)
 class SlotCandidate:
-    """Candidate token at a given specification slot with log-probability."""
+    """Candidate token at a given specification slot with log-probability.
+
+    ``standard_system`` records which rating standard owns the candidate value so that
+    cross-standard downgrades can be detected and attributed downstream.
+    """
 
     slot_tag: str
     token: str
     log_prob: float
+    standard_system: str = ""
 
 
 def wu_length_penalty(length: int, alpha: float = 0.65) -> float:

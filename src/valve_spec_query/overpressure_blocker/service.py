@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from valve_spec_query.core.wal_vault import ValvePolicy
-from valve_spec_query.pressure_dict_hub.service import PressureDictHubService
+from valve_spec_query.pressure_dict_hub.service import PressureDictHubService, infer_standard_system
 
 from .contracts import CalibrationAssessment, SafetyEvaluation
 from .safety_calibrator import (
@@ -44,14 +44,24 @@ class OverpressureBlockerService:
         operating_temp_c: float,
         operating_pressure_mpa: float,
         logits: Sequence[float],
+        standard_system: str = "",
+        source_standard_system: str = "",
+        derating_ratio: float | None = None,
     ) -> SafetyEvaluation:
-        """Evaluate both pressure-temperature safety margin and calibrated OOD confidence."""
+        """Evaluate pressure-temperature safety and calibrated OOD confidence.
+
+        ``standard_system`` selects the rating curve system to look up. The lookup is
+        isolated to (system, class, material); a missing triple yields
+        ``UNKNOWN_PRESSURE_RATING`` rather than borrowing another system's curve.
+        """
         calibration = self.calibrate_logits(logits)
+        resolved_system = standard_system or infer_standard_system(pressure_class)
         allowable = self._dict_hub.lookup_allowable_mpa(
             edition_id=edition_id,
             pressure_class=pressure_class,
             material_grade=material_grade,
             operating_temp_c=operating_temp_c,
+            standard_code=resolved_system,
         )
         ticket = evaluate_overpressure_guard(
             candidate_spec=candidate_spec,
@@ -61,6 +71,9 @@ class OverpressureBlockerService:
             operating_pressure_mpa=operating_pressure_mpa,
             allowable_mpa=allowable,
             min_margin_ratio=self._policy.safety_margin_min_ratio,
+            standard_system=resolved_system,
+            source_standard_system=source_standard_system,
+            derating_ratio=derating_ratio,
         )
         if ticket is not None:
             return SafetyEvaluation(
@@ -69,6 +82,14 @@ class OverpressureBlockerService:
                 ticket=ticket,
                 calibration=calibration,
                 reason_code=ticket.reason_code,
+                standard_system=resolved_system,
+                source_standard_system=source_standard_system,
+                allowable_mpa=allowable,
+                detail=(
+                    f"No isolated rating curve for ({resolved_system or '?'}, {pressure_class}, {material_grade})"
+                    if ticket.reason_code == "UNKNOWN_PRESSURE_RATING"
+                    else ""
+                ),
             )
         if calibration.is_ood or calibration.reason_code != "CALIBRATED_ACCEPT":
             return SafetyEvaluation(
@@ -77,6 +98,10 @@ class OverpressureBlockerService:
                 ticket=None,
                 calibration=calibration,
                 reason_code=calibration.reason_code,
+                standard_system=resolved_system,
+                source_standard_system=source_standard_system,
+                allowable_mpa=allowable,
+                detail="Calibration gate rejected branch (OOD/low-confidence)",
             )
         return SafetyEvaluation(
             allowed=True,
@@ -84,6 +109,9 @@ class OverpressureBlockerService:
             ticket=None,
             calibration=calibration,
             reason_code="PASS",
+            standard_system=resolved_system,
+            source_standard_system=source_standard_system,
+            allowable_mpa=allowable,
         )
 
     def benchmark_calibration(

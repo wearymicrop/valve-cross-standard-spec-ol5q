@@ -67,6 +67,10 @@ class SpecRewriteJournalService:
             hash_match=matched,
             recorded_blocked_count=entry.blocked_count,
             replayed_blocked_count=len(replayed.blocked_tickets),
+            recorded_rejected_count=entry.rejected_count,
+            replayed_rejected_count=len(replayed.rejected_branches),
+            recorded_source_standard_system=entry.source_standard_system,
+            replayed_source_standard_system=replayed.source_standard_system,
             drift_summary=summary,
         )
 

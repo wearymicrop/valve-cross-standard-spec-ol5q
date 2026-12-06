@@ -6,10 +6,12 @@ from .contracts import (
     WindowOverlapConflict,
 )
 from .service import PressureDictHubService
+from .edition_catalog import infer_standard_system
 
 __all__ = [
     "EditionSnapshot",
     "PressureDictHubService",
     "PressureRatingCurve",
     "WindowOverlapConflict",
+    "infer_standard_system",
 ]

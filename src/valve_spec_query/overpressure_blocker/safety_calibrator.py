@@ -136,8 +136,11 @@ def evaluate_overpressure_guard(
     operating_pressure_mpa: float,
     allowable_mpa: float | None,
     min_margin_ratio: float = 1.0,
+    standard_system: str = "",
+    source_standard_system: str = "",
+    derating_ratio: float | None = None,
 ) -> OverpressureBlockTicket | None:
-    """Return an OverpressureBlockTicket when allowable MPa is missing or below operating MPa."""
+    """Return an OverpressureBlockTicket when the allowable MPa is missing or below operating MPa."""
     if allowable_mpa is None or allowable_mpa <= 0.0:
         return OverpressureBlockTicket(
             candidate_spec=candidate_spec,
@@ -148,6 +151,9 @@ def evaluate_overpressure_guard(
             allowable_mpa=0.0,
             margin_ratio=0.0,
             reason_code="UNKNOWN_PRESSURE_RATING",
+            standard_system=standard_system,
+            source_standard_system=source_standard_system,
+            derating_ratio=derating_ratio,
         )
     if operating_pressure_mpa <= 0.0:
         return None
@@ -162,5 +168,8 @@ def evaluate_overpressure_guard(
             allowable_mpa=allowable_mpa,
             margin_ratio=margin,
             reason_code="OVERPRESSURE_BLOCK",
+            standard_system=standard_system,
+            source_standard_system=source_standard_system,
+            derating_ratio=derating_ratio,
         )
     return None

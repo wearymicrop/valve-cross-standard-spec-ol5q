@@ -28,5 +28,16 @@
 | `EDITION_WINDOW_OVERLAP` | 同命名空间两个版本半开 UTC 生效窗口重叠 |
 | `STALE_EDITION_CONFLICT` | 提交 `expected_lock_version` 与库内当前版本不一致 |
 | `OVERPRESSURE_BLOCK` | 目标承压等级在工况温度下允许压力低于操作压力 |
+| `UNKNOWN_PRESSURE_RATING` | 体系中不存在该（体系、压力档、材质）三元组曲线，禁止跨体系/跨材质补缺 |
+| `CROSS_STANDARD_DOWNGRADE_BLOCKED` | 跨体系改写候选对工况足够但策略禁止将降额件当作等价件，按原因拦截 |
 | `OOD_SPEC_REJECTED` | 未知/噪声检索词自由能超出 OOD 阈值 |
 | `LOW_CONFIDENCE_REJECTED` | 温度校准后最大置信度低于阈值 |
+
+## 4. 跨体系温压取数与降级策略
+
+- **隔离取数**：承压允许压力按 `(standard_code, pressure_class, material_grade)` 三元组严格分桶。缺任一组合返回 `None` 并落为 `UNKNOWN_PRESSURE_RATING` 拦截单，绝不以其他体系或 `MAT_WCB` 基准点补缺。
+- **跨标高温判定**：候选分支的压力档若归属与查询源体系不同，则以两体系各自隔离曲线求允许压力比 `derating_ratio`（`candidate_allowable / source_allowable`）。
+- **降级策略**：`allow_cross_standard_downgrade=false`（默认）时，即使跨体系候选对工况安全，也生成 `CROSS_STANDARD_DOWNGRADE_BLOCKED` 拦截记录而非静默放行；为 `true` 时保留分支，但标记 `cross_standard_downgrade=true`、`safety_status="ALLOWED_DOWNGRADED"` 并记录 `derating_ratio`，确保降额件不被当作等价件。
+- **分支排序**：先按 `standard_priority` 体系优先级排序，再在同一优先级内按长度归一化分排序，不沿用束搜索命中顺序。
+- **记录不丢失**：改写、拦截（`blocked_tickets`）、校准/拒识（`rejected_branches`）与 WAL 回放共用同一 `standard_system` / `source_standard_system` 归属，审计账本与回放结果均保留该字段与拒识计数。
+

@@ -33,8 +33,9 @@ class RewriteJournalStore:
             conn.execute(
                 "INSERT INTO rewrite_journal "
                 "(journal_id, raw_query, norm_query, edition_id, config_digest, "
-                "operating_temp_c, operating_pressure_mpa, tree_hash, tree_json, blocked_count, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "operating_temp_c, operating_pressure_mpa, tree_hash, tree_json, blocked_count, "
+                "rejected_count, source_standard_system, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     jid,
                     result.raw_query,
@@ -46,6 +47,8 @@ class RewriteJournalStore:
                     result.tree_hash,
                     tree_json,
                     len(result.blocked_tickets),
+                    len(result.rejected_branches),
+                    result.source_standard_system,
                     created_at,
                 ),
             )
@@ -54,8 +57,9 @@ class RewriteJournalStore:
                 conn.execute(
                     "INSERT INTO overpressure_blocks "
                     "(block_id, journal_id, edition_id, candidate_spec, reason_code, "
-                    "operating_mpa, allowable_mpa, margin_ratio, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "operating_mpa, allowable_mpa, margin_ratio, standard_system, "
+                    "source_standard_system, derating_ratio, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         block_id,
                         jid,
@@ -65,6 +69,9 @@ class RewriteJournalStore:
                         ticket.operating_pressure_mpa,
                         ticket.allowable_mpa,
                         ticket.margin_ratio,
+                        ticket.standard_system,
+                        ticket.source_standard_system,
+                        ticket.derating_ratio,
                         created_at,
                     ),
                 )
@@ -79,6 +86,8 @@ class RewriteJournalStore:
             operating_pressure_mpa=operating_pressure_mpa,
             tree_hash=result.tree_hash,
             blocked_count=len(result.blocked_tickets),
+            rejected_count=len(result.rejected_branches),
+            source_standard_system=result.source_standard_system,
             created_at=created_at,
         )
 
@@ -100,6 +109,8 @@ class RewriteJournalStore:
             operating_pressure_mpa=float(row["operating_pressure_mpa"]),
             tree_hash=str(row["tree_hash"]),
             blocked_count=int(row["blocked_count"]),
+            rejected_count=int(row.get("rejected_count", 0)),
+            source_standard_system=str(row.get("source_standard_system", "")),
             created_at=str(row["created_at"]),
         )
         return entry, json.loads(str(row["tree_json"]))
@@ -108,7 +119,8 @@ class RewriteJournalStore:
         """List recent journal records ordered newest-first."""
         rows = self.vault.fetch_all(
             "SELECT journal_id, raw_query, norm_query, edition_id, config_digest, "
-            "operating_temp_c, operating_pressure_mpa, tree_hash, blocked_count, created_at "
+            "operating_temp_c, operating_pressure_mpa, tree_hash, blocked_count, "
+            "rejected_count, source_standard_system, created_at "
             "FROM rewrite_journal ORDER BY rowid DESC LIMIT ?",
             (max(1, limit),),
         )
@@ -123,6 +135,8 @@ class RewriteJournalStore:
                 operating_pressure_mpa=float(r["operating_pressure_mpa"]),
                 tree_hash=str(r["tree_hash"]),
                 blocked_count=int(r["blocked_count"]),
+                rejected_count=int(r.get("rejected_count", 0)),
+                source_standard_system=str(r.get("source_standard_system", "")),
                 created_at=str(r["created_at"]),
             )
             for r in rows

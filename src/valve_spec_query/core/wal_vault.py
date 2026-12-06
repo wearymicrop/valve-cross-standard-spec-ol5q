@@ -171,6 +171,8 @@ CREATE TABLE IF NOT EXISTS rewrite_journal (
     tree_hash TEXT NOT NULL,
     tree_json TEXT NOT NULL,
     blocked_count INTEGER NOT NULL,
+    rejected_count INTEGER NOT NULL DEFAULT 0,
+    source_standard_system TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 
@@ -183,10 +185,23 @@ CREATE TABLE IF NOT EXISTS overpressure_blocks (
     operating_mpa REAL NOT NULL,
     allowable_mpa REAL NOT NULL,
     margin_ratio REAL NOT NULL,
+    standard_system TEXT NOT NULL DEFAULT '',
+    source_standard_system TEXT NOT NULL DEFAULT '',
+    derating_ratio REAL,
     created_at TEXT NOT NULL,
     FOREIGN KEY (journal_id) REFERENCES rewrite_journal(journal_id) ON DELETE CASCADE
 );
 """
+
+# Columns added after initial release; migrate existing vaults on open so replay and
+# interception keep the same standard-system attribution instead of losing records.
+_MIGRATABLE_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("rewrite_journal", "rejected_count", "INTEGER NOT NULL DEFAULT 0"),
+    ("rewrite_journal", "source_standard_system", "TEXT NOT NULL DEFAULT ''"),
+    ("overpressure_blocks", "standard_system", "TEXT NOT NULL DEFAULT ''"),
+    ("overpressure_blocks", "source_standard_system", "TEXT NOT NULL DEFAULT ''"),
+    ("overpressure_blocks", "derating_ratio", "REAL"),
+)
 
 
 class WalVault:
@@ -209,6 +224,15 @@ class WalVault:
     def _init_schema(self) -> None:
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            self._migrate_schema(conn)
+
+    def _migrate_schema(self, conn: sqlite3.Connection) -> None:
+        """Add attribution columns to pre-existing vaults without dropping journal records."""
+        for table, column, decl in _MIGRATABLE_COLUMNS:
+            existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            if existing and column not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+        conn.commit()
 
     def fetch_all(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         """Execute a read query and materialize sqlite3.Row entries as plain dicts."""

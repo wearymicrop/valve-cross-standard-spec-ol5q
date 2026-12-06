@@ -128,6 +128,105 @@ class TestValveBeamRewriter(unittest.TestCase):
         self.assertFalse(recomputed.cache_hit)
         self.assertEqual(recomputed.tree_hash, res.tree_hash)
 
+    def test_cross_standard_downgrade_blocked_by_default_with_reason(self) -> None:
+        """A safe cross-standard substitute is intercepted (not silently dropped) when policy forbids it."""
+        # Alias PN16 -> Class150 (ASME) produces a cross-standard candidate. Using the seed
+        # PN16 curve in a separate WB, the source PN16 curve is GB/T, candidate ASME Class150.
+        self.hub.register_edition(
+            edition_id="ed-xstd",
+            namespace="valve_pressure_core",
+            version_num=2,
+            effective_from="2027-01-01T00:00:00Z",
+            effective_to="2028-01-01T00:00:00Z",
+            ratings=(
+                PressureRatingCurve("GB/T", "PN16", "MAT_WCB", 350.0, 1.05),
+                PressureRatingCurve("ASME", "Class150", "MAT_WCB", 350.0, 0.84),
+            ),
+            aliases=(AliasEdge("PN16", "Class150", "PRESSURE", "ASME", 0.9),),
+            status="DRAFT",
+        )
+        self.vault.compare_and_swap_edition("ed-xstd", 1, "ACTIVE", "switch")
+        lexed = self.lexer.parse_query("DN50 闸阀 PN16 WCB")
+        res = self.rewriter.rewrite(lexed, operating_temp_c=350.0, operating_pressure_mpa=0.8)
+        # PN16 branch (GB/T) allowed and attributed.
+        gb = [b for b in res.branches if b.pressure_class == "PN16"]
+        self.assertEqual(len(gb), 1)
+        self.assertEqual(gb[0].standard_system, "GB/T")
+        self.assertEqual(gb[0].source_standard_system, "GB/T")
+        self.assertFalse(gb[0].cross_standard_downgrade)
+        # Class150 (ASME) branch is safe for 0.8 MPa but intercepted with explicit reason.
+        rejected = [r for r in res.rejected_branches if r.reason_code == "CROSS_STANDARD_DOWNGRADE_BLOCKED"]
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected[0].standard_system, "ASME")
+        self.assertEqual(rejected[0].source_standard_system, "GB/T")
+        self.assertEqual(len([b for b in res.branches if b.pressure_class == "Class150"]), 0)
+
+    def test_cross_standard_downgrade_allowed_marks_source_and_derating(self) -> None:
+        """When policy permits it, a cross-standard branch is retained but flagged as derated."""
+        self.hub.register_edition(
+            edition_id="ed-xstd-allow",
+            namespace="valve_pressure_core",
+            version_num=2,
+            effective_from="2027-01-01T00:00:00Z",
+            effective_to="2028-01-01T00:00:00Z",
+            ratings=(
+                PressureRatingCurve("GB/T", "PN16", "MAT_WCB", 350.0, 1.05),
+                PressureRatingCurve("ASME", "Class150", "MAT_WCB", 350.0, 0.84),
+            ),
+            aliases=(AliasEdge("PN16", "Class150", "PRESSURE", "ASME", 0.9),),
+            status="DRAFT",
+        )
+        self.vault.compare_and_swap_edition("ed-xstd-allow", 1, "ACTIVE", "switch")
+        policy = ValvePolicy(allow_cross_standard_downgrade=True)
+        blocker = OverpressureBlockerService(self.hub, policy)
+        rewriter = ValveBeamRewriterService(self.vault, self.canon, self.hub, blocker, policy)
+        res = rewriter.rewrite(self.lexer.parse_query("DN50 闸阀 PN16 WCB"), 350.0, 0.8)
+        downgraded = [b for b in res.branches if b.cross_standard_downgrade]
+        self.assertEqual(len(downgraded), 1)
+        self.assertEqual(downgraded[0].safety_status, "ALLOWED_DOWNGRADED")
+        self.assertEqual(downgraded[0].standard_system, "ASME")
+        self.assertEqual(downgraded[0].source_standard_system, "GB/T")
+        self.assertIsNotNone(downgraded[0].derating_ratio)
+        self.assertLess(downgraded[0].derating_ratio, 1.0)  # type: ignore[operator]
+
+    def test_branch_ordering_uses_standard_priority_before_score(self) -> None:
+        """Branches sort by system priority first, then by normalized score within a tier."""
+        self.hub.register_edition(
+            edition_id="ed-order",
+            namespace="valve_pressure_core",
+            version_num=2,
+            effective_from="2027-01-01T00:00:00Z",
+            effective_to="2028-01-01T00:00:00Z",
+            ratings=(
+                PressureRatingCurve("GB/T", "PN16", "MAT_WCB", 120.0, 1.5),
+                PressureRatingCurve("ASME", "Class150", "MAT_WCB", 120.0, 1.68),
+            ),
+            aliases=(AliasEdge("PN16", "Class150", "PRESSURE", "ASME", 0.9),),
+            status="DRAFT",
+        )
+        self.vault.compare_and_swap_edition("ed-order", 1, "ACTIVE", "switch")
+        policy = ValvePolicy(
+            allow_cross_standard_downgrade=True,
+            standard_priority=("ASME", "GB/T", "HG/T", "API", "DIN"),
+        )
+        blocker = OverpressureBlockerService(self.hub, policy)
+        rewriter = ValveBeamRewriterService(self.vault, self.canon, self.hub, blocker, policy)
+        res = rewriter.rewrite(self.lexer.parse_query("DN50 闸阀 PN16 WCB"), 120.0, 1.2)
+        systems = [b.standard_system for b in res.branches]
+        self.assertEqual(systems, ["ASME", "GB/T"])
+
+    def test_calibration_rejection_is_recorded_not_silently_dropped(self) -> None:
+        """Branches failing the calibration gate appear in rejected_branches with attribution."""
+        policy = ValvePolicy(min_confidence_threshold=0.99)
+        blocker = OverpressureBlockerService(self.hub, policy)
+        rewriter = ValveBeamRewriterService(self.vault, self.canon, self.hub, blocker, policy)
+        res = rewriter.rewrite(self.lexer.parse_query("DN50 闸阀 PN16 WCB"), 120.0, 0.5)
+        self.assertEqual(len(res.branches), 0)
+        self.assertGreaterEqual(len(res.rejected_branches), 1)
+        self.assertEqual(res.rejected_branches[0].reason_code, "LOW_CONFIDENCE_REJECTED")
+        self.assertEqual(res.rejected_branches[0].standard_system, "GB/T")
+        self.assertEqual(res.rejected_branches[0].source_standard_system, "GB/T")
+
 
 if __name__ == "__main__":
     unittest.main()

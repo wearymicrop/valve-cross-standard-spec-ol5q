@@ -44,6 +44,14 @@ SEED_RATINGS: tuple[PressureRatingCurve, ...] = (
     PressureRatingCurve("ASME", "PN20", "MAT_WCB", 20.0, 1.96),
     PressureRatingCurve("ASME", "PN20", "MAT_WCB", 120.0, 1.68),
     PressureRatingCurve("ASME", "PN20", "MAT_WCB", 250.0, 1.21),
+    # ASME Class150 -> PN20 nominal curve for A105 forged carbon steel (Group 1.1, shared with WCB)
+    PressureRatingCurve("ASME", "Class150", "MAT_A105", 20.0, 1.96),
+    PressureRatingCurve("ASME", "Class150", "MAT_A105", 120.0, 1.68),
+    PressureRatingCurve("ASME", "Class150", "MAT_A105", 250.0, 1.21),
+    PressureRatingCurve("ASME", "Class150", "MAT_A105", 350.0, 0.84),
+    PressureRatingCurve("ASME", "PN20", "MAT_A105", 20.0, 1.96),
+    PressureRatingCurve("ASME", "PN20", "MAT_A105", 120.0, 1.68),
+    PressureRatingCurve("ASME", "PN20", "MAT_A105", 250.0, 1.21),
     # ASME Class300 -> PN50 nominal curve
     PressureRatingCurve("ASME", "Class300", "MAT_WCB", 20.0, 5.11),
     PressureRatingCurve("ASME", "Class300", "MAT_WCB", 120.0, 4.65),
@@ -52,6 +60,14 @@ SEED_RATINGS: tuple[PressureRatingCurve, ...] = (
     PressureRatingCurve("ASME", "PN50", "MAT_WCB", 20.0, 5.11),
     PressureRatingCurve("ASME", "PN50", "MAT_WCB", 120.0, 4.65),
     PressureRatingCurve("ASME", "PN50", "MAT_WCB", 250.0, 4.19),
+    # ASME Class300 -> PN50 nominal curve for A105 forged carbon steel (Group 1.1)
+    PressureRatingCurve("ASME", "Class300", "MAT_A105", 20.0, 5.11),
+    PressureRatingCurve("ASME", "Class300", "MAT_A105", 120.0, 4.65),
+    PressureRatingCurve("ASME", "Class300", "MAT_A105", 250.0, 4.19),
+    PressureRatingCurve("ASME", "Class300", "MAT_A105", 350.0, 3.69),
+    PressureRatingCurve("ASME", "PN50", "MAT_A105", 20.0, 5.11),
+    PressureRatingCurve("ASME", "PN50", "MAT_A105", 120.0, 4.65),
+    PressureRatingCurve("ASME", "PN50", "MAT_A105", 250.0, 4.19),
 )
 
 
@@ -92,23 +108,48 @@ def check_half_open_overlap(
     return None
 
 
+def infer_standard_system(pressure_class: str) -> str:
+    """Infer the rating standard system from a bare pressure-class designation.
+
+    Used only as a fallback when alias provenance does not carry an explicit system.
+    Unknown designations return an empty string so callers treat them as unverifiable
+    instead of silently borrowing another system's curve.
+    """
+    token = (pressure_class or "").strip().upper()
+    if not token:
+        return ""
+    if token.startswith("CLASS") or token.startswith("CL") or token.endswith("LB"):
+        return "ASME"
+    if token.startswith("PN"):
+        return "GB/T"
+    return ""
+
+
 def interpolate_allowable_mpa(
     curves: Sequence[PressureRatingCurve],
+    standard_code: str,
     pressure_class: str,
     material_grade: str,
     operating_temp_c: float,
 ) -> float | None:
-    """Piecewise linear derating interpolation for allowable pressure (MPa) at operating_temp_c."""
+    """Piecewise linear derating interpolation isolated to (system, class, material).
+
+    The lookup is strictly partitioned by rating standard system, pressure class and
+    material grade. A missing combination returns ``None`` and must be intercepted by
+    the caller; curves from another system/material are never used to fill the gap.
+    """
+    if not standard_code:
+        return None
     pts = sorted(
-        (c for c in curves if c.pressure_class == pressure_class and c.material_grade == material_grade),
+        (
+            c
+            for c in curves
+            if c.standard_code == standard_code
+            and c.pressure_class == pressure_class
+            and c.material_grade == material_grade
+        ),
         key=lambda x: x.temp_c,
     )
-    if not pts:
-        # Fallback to WCB baseline for the same pressure class if exact alloy missing
-        pts = sorted(
-            (c for c in curves if c.pressure_class == pressure_class and c.material_grade == "MAT_WCB"),
-            key=lambda x: x.temp_c,
-        )
     if not pts:
         return None
     if operating_temp_c <= pts[0].temp_c:

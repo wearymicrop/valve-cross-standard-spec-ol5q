@@ -20,6 +20,8 @@ class JournalEntry:
     tree_hash: str
     blocked_count: int
     created_at: str
+    rejected_count: int = 0
+    source_standard_system: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize journal entry to dictionary."""
@@ -39,6 +41,10 @@ class ReplayAuditResult:
     recorded_blocked_count: int
     replayed_blocked_count: int
     drift_summary: str
+    recorded_rejected_count: int = 0
+    replayed_rejected_count: int = 0
+    recorded_source_standard_system: str = ""
+    replayed_source_standard_system: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize replay audit result to dictionary."""

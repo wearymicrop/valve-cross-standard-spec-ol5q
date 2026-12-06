@@ -145,7 +145,27 @@ class TestValveSpecEndToEnd(unittest.TestCase):
         rt = ValveSpecRuntime(self.db_path, self.policy_path)
         for item in payload["queries"]:
             out = rt.run_rewrite(item["raw_query"], item["operating_temp_c"], item["operating_pressure_mpa"])
-            self.assertIn("tree_hash", out["rewrite_tree"])
+            tree = out["rewrite_tree"]
+            self.assertIn("tree_hash", tree)
+            # Every branch carries standard-system attribution; nothing is dropped silently.
+            for branch in tree["branches"]:
+                self.assertTrue(branch["standard_system"])
+                self.assertTrue(branch["source_standard_system"])
+            accounted = len(tree["branches"]) + len(tree["blocked_tickets"]) + len(tree["rejected_branches"])
+            self.assertGreaterEqual(accounted, 1)
+
+    def test_degraded_sample_queries_execute_cleanly(self) -> None:
+        """Verify sample_data degraded cases run through the strict isolation pipeline."""
+        sample_path = Path(__file__).resolve().parents[1] / "sample_data" / "degraded_queries.json"
+        payload = json.loads(sample_path.read_text(encoding="utf-8"))
+        rt = ValveSpecRuntime(self.db_path, self.policy_path)
+        for item in payload["degraded_cases"]:
+            out = rt.run_rewrite(item["raw_query"], item["operating_temp_c"], item["operating_pressure_mpa"])
+            tree = out["rewrite_tree"]
+            self.assertIn("tree_hash", tree)
+            # Unsafe/degraded inputs must be explicitly accounted, never silently dropped.
+            if not tree["branches"]:
+                self.assertTrue(tree["blocked_tickets"] or tree["rejected_branches"] or tree["ood_rejected"])
 
 
 if __name__ == "__main__":

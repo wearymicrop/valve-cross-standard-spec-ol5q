@@ -102,6 +102,28 @@ class TestSpecRewriteJournal(unittest.TestCase):
         all_blocks = self.journal.list_overpressure_blocks()
         self.assertTrue(any(b["journal_id"] == "jr-blk-all" for b in all_blocks))
 
+    def test_journal_persists_standard_system_attribution_and_rejections(self) -> None:
+        """Rewrite, block, and replay share standard-system attribution without losing records."""
+        lexed = self.lexer.parse_query("DN50 闸阀 Class150 WCB")
+        tree = self.rewriter.rewrite(lexed, operating_temp_c=250.0, operating_pressure_mpa=1.15)
+        self.assertEqual(tree.source_standard_system, "ASME")
+        entry = self.journal.record(tree, operating_temp_c=250.0, operating_pressure_mpa=1.15, journal_id="jr-attr")
+        self.assertEqual(entry.source_standard_system, "ASME")
+        self.assertEqual(entry.rejected_count, 0)
+
+        # Overpressure ticket carries the owning system and its source.
+        lexed_op = self.lexer.parse_query("DN50 闸阀 PN16 WCB")
+        tree_op = self.rewriter.rewrite(lexed_op, operating_temp_c=350.0, operating_pressure_mpa=2.5)
+        entry_op = self.journal.record(tree_op, 350.0, 2.5, journal_id="jr-attr-op")
+        blocks = self.journal.list_overpressure_blocks("jr-attr-op")
+        self.assertEqual(len(blocks), entry_op.blocked_count)
+        self.assertEqual(blocks[0]["standard_system"], "GB/T")
+        self.assertEqual(blocks[0]["source_standard_system"], "GB/T")
+
+        audit = self.journal.replay("jr-attr")
+        self.assertEqual(audit.recorded_source_standard_system, "ASME")
+        self.assertEqual(audit.replayed_source_standard_system, "ASME")
+
 
 if __name__ == "__main__":
     unittest.main()

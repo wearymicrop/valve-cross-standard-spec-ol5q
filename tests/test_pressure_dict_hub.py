@@ -115,6 +115,39 @@ class TestPressureDictHub(unittest.TestCase):
         )
         self.assertNotEqual(self.seed.dict_digest, ed2.dict_digest)
 
+    def test_missing_system_material_triple_returns_none_without_borrowing(self) -> None:
+        """An absent (system, class, material) triple must not borrow another system's curve."""
+        # ASME Class150 WCB exists; a GB/T PN20 lookup must NOT fall back to it.
+        self.assertIsNone(
+            self.hub.lookup_allowable_mpa(
+                self.seed.edition_id, "PN20", "MAT_WCB", 200.0, standard_code="GB/T"
+            )
+        )
+        # Known ASME pair still resolves.
+        self.assertIsNotNone(
+            self.hub.lookup_allowable_mpa(
+                self.seed.edition_id, "Class150", "MAT_WCB", 200.0, standard_code="ASME"
+            )
+        )
+
+    def test_missing_alloy_does_not_fall_back_to_wcb(self) -> None:
+        """A class/system present only for WCB must not silently serve an unknown alloy."""
+        self.assertIsNone(
+            self.hub.lookup_allowable_mpa(
+                self.seed.edition_id, "PN16", "MAT_WCB_XXX", 120.0, standard_code="GB/T"
+            )
+        )
+
+    def test_standard_code_inferred_from_pressure_designation(self) -> None:
+        """Omitting standard_code infers the system from PN/Class designation."""
+        # PN16 resolves under inferred GB/T; Class300 under inferred ASME.
+        self.assertIsNotNone(
+            self.hub.lookup_allowable_mpa(self.seed.edition_id, "PN16", "MAT_WCB", 120.0)
+        )
+        self.assertIsNotNone(
+            self.hub.lookup_allowable_mpa(self.seed.edition_id, "Class300", "MAT_A105", 200.0)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

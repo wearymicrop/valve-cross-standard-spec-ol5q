@@ -11,6 +11,7 @@ from .contracts import EditionSnapshot, PressureRatingCurve, WindowOverlapConfli
 from .edition_catalog import (
     PressureDictCatalog,
     SEED_RATINGS,
+    infer_standard_system,
     interpolate_allowable_mpa,
 )
 
@@ -122,7 +123,18 @@ class PressureDictHubService:
         pressure_class: str,
         material_grade: str,
         operating_temp_c: float,
+        standard_code: str | None = None,
     ) -> float | None:
-        """Compute interpolated allowable MPa for a class/material at operating_temp_c."""
+        """Compute interpolated allowable MPa for an isolated (system, class, material) triple.
+
+        ``standard_code`` selects the rating standard system. When omitted it is inferred
+        from the pressure-class designation; if it cannot be inferred the lookup returns
+        ``None`` rather than borrowing another system's curve. The triple is strictly
+        partitioned: a curve from a different standard system or a different body material
+        (including a WCB fallback) is never used to fill a missing combination.
+        """
+        resolved_system = standard_code if standard_code is not None else infer_standard_system(pressure_class)
         snapshot = self._catalog.load_edition(edition_id)
-        return interpolate_allowable_mpa(snapshot.ratings, pressure_class, material_grade, operating_temp_c)
+        return interpolate_allowable_mpa(
+            snapshot.ratings, resolved_system, pressure_class, material_grade, operating_temp_c
+        )

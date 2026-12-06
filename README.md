@@ -9,11 +9,11 @@
 - `src/valve_spec_query/core/wal_vault.py`：`sqlite3.Row` 字典工厂 WAL 存储与乐观锁事务控制
 - `src/valve_spec_query/dn_pn_lexer/`：显式字符 FSM 扫描器与 Unicode/NFKC 原串 `[start, end)` 偏移对齐
 - `src/valve_spec_query/flange_canon_map/`：国标/美标等价图与 Tarjan 强连通分量环路检测打破
-- `src/valve_spec_query/pressure_dict_hub/`：承压-温度降额词典仓储、分段线性插值与半开 UTC 生效窗仲裁
-- `src/valve_spec_query/overpressure_blocker/`：Max-shifted LogSumExp/Softmax 稳定校准、能量 OOD 拒识与超压禁代件拦截
-- `src/valve_spec_query/valve_beam_rewriter/`：长度惩罚 + n-gram 阻断 + 槽位语法掩码束搜索，以及 SHA-256 配置指纹缓存失效
+- `src/valve_spec_query/pressure_dict_hub/`：承压-温度降额词典仓储、按 `(体系, 压力档, 材质)` 隔离的分段线性插值与半开 UTC 生效窗仲裁
+- `src/valve_spec_query/overpressure_blocker/`：Max-shifted LogSumExp/Softmax 稳定校准、能量 OOD 拒识与超压禁代件拦截（拦截单携带体系归属与降额比）
+- `src/valve_spec_query/valve_beam_rewriter/`：长度惩罚 + n-gram 阻断 + 槽位语法掩码束搜索、体系优先级排序、跨标降级策略与 SHA-256 配置指纹缓存失效
 - `src/valve_spec_query/dict_edition_gate/`：承压词典版本发布状态机与乐观锁门控
-- `src/valve_spec_query/spec_rewrite_journal/`：改写树与超压拦截单 WAL 落账、历史版本回放与漂移核验
+- `src/valve_spec_query/spec_rewrite_journal/`：改写树、超压拦截单与拒识分支 WAL 落账、历史版本回放与漂移核验（保留体系归属）
 - `src/valve_spec_query/cli.py`：`demo`、`degraded`、`rewrite`、`replay` 命令行子命令
 - `src/valve_spec_query/server.py`：基于 `ThreadingHTTPServer` 与正则分发表的 JSON HTTP 服务（端口 `18401`）
 

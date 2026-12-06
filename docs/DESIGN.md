@@ -36,11 +36,17 @@
 | 多字节混排与偏移映射保真 | Emoji、全角数字及组合变音符混排后切片错位；直觉处理易导致：NFKC 后直接拿新索引切原串发生偏位 | FSM 先在原文切出精确 `[start, end)` 再单段 NFKC 规整 | `src/valve_spec_query/dn_pn_lexer/fsm_scanner.py:113` | `tests/test_dn_pn_lexer.py::TestDnPnLexer::test_multibyte_emoji_and_combining_span_alignment` |
 | 束搜索预算与合法序列约束 | 束搜索偏爱极短空句、陷入复读或产生非法槽位序列；直觉处理易导致：输出空分支或 `PRESSURE -> PRESSURE` 重复 | Wu 长度归一化、n-gram 复读阻断与槽位转移掩码约束 | `src/valve_spec_query/valve_beam_rewriter/beam_decoder.py:78` | `tests/test_valve_beam_rewriter.py::TestValveBeamRewriter::test_beam_blocks_ngram_repetition_and_illegal_slot_transitions` |
 | 版本与参数变更缓存自动失效 | 词典换版或策略超参修改后仍命中旧缓存；直觉处理易导致：继续返回旧版放行的超压规格 | `SHA-256(code_version, edition_id, dict_digest, policy_digest)` 绑定缓存键自动失效 | `src/valve_spec_query/valve_beam_rewriter/beam_decoder.py:55` | `tests/test_valve_beam_rewriter.py::TestValveBeamRewriter::test_cache_invalidated_when_policy_or_edition_changes` |
+| 跨体系温压取数混用曲线 | 按压力档/材质查表却忽略 `standard_code`，导致 `PN20` 借用 `ASME Class150` 或缺失合金借用 `MAT_WCB` 基准点；直觉处理易导致：以别体系点补缺而放大承压 | 严格按 `(standard_code, pressure_class, material_grade)` 三元组分桶，缺失即返回 `None` 并落 `UNKNOWN_PRESSURE_RATING` 拦截 | `src/valve_spec_query/pressure_dict_hub/edition_catalog.py:128` | `tests/test_pressure_dict_hub.py::TestPressureDictHub::test_missing_system_material_triple_returns_none_without_borrowing` |
+| 跨标降额件被当等价件 | 跨标高温许用压力低于源标但够工况：严守会漏件，放宽又怕降额件被当等价件；直觉处理易导致：分支无声放行或无声丢弃 | 默认生成 `CROSS_STANDARD_DOWNGRADE_BLOCKED` 拦截记录；策略放行时保留并标 `cross_standard_downgrade`、`derating_ratio`、`ALLOWED_DOWNGRADED` | `src/valve_spec_query/valve_beam_rewriter/service.py:255` | `tests/test_valve_beam_rewriter.py::TestValveBeamRewriter::test_cross_standard_downgrade_blocked_by_default_with_reason` |
+| 多体系分支排序错用命中顺序 | 多体系候选沿用束搜索命中顺序；直觉处理易导致：体系优先级失效、低分体系分支压过主体系 | 先按 `standard_priority` 体系优先级，再按同优先级内长度归一化分排序 | `src/valve_spec_query/valve_beam_rewriter/service.py:342` | `tests/test_valve_beam_rewriter.py::TestValveBeamRewriter::test_branch_ordering_uses_standard_priority_before_score` |
+| 校准拒识分支无声丢失 | OOD/低置信候选因无拦截单被静默丢弃；直觉处理易导致：审计账本缺失决策与体系归属 | 拒识候选落 `rejected_branches`（含 `reason_code` 与体系归属），WAL 记录 `rejected_count` | `src/valve_spec_query/valve_beam_rewriter/service.py:327` | `tests/test_valve_beam_rewriter.py::TestValveBeamRewriter::test_calibration_rejection_is_recorded_not_silently_dropped` |
 
 ## 4. 核心不变式与一致性约束
 
 - 数值精度不变量：`stable_logsumexp` 与 `stable_softmax` 在 `±500` 极端输入下相对 50 位 `Decimal` 基线误差 `< 1e-6`，概率和严格为 `1.0`。
 - 版本与安全不变量：任何时候同一命名空间至多存在一个 `ACTIVE` 词典版本，且不允许允许压力低于操作压力的候选分支绕过 `overpressure_blocks` 落入有效改写树。
+- 体系隔离不变量：温压查表按 `(standard_code, pressure_class, material_grade)` 隔离，缺失组合不得以其他体系或他材质点补缺。
+- 存证不变量：改写、拦截与回放共用 `standard_system` / `source_standard_system` 归属；任何被拦截或拒识的候选分支都必须留有原因记录，不得无声放行或无声丢弃。
 
 ## 5. 运行边界与非目标范围
 
